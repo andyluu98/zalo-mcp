@@ -100,13 +100,12 @@ export const envSchema = z
 
     // Cổng gửi - MẶC ĐỊNH (dashboard sửa được, phần sửa lưu trong DB và đè lên đây).
     // Tin lẻ: chỉ cách nhau tối thiểu vài giây. Lô (gửi nhiều người): nhịp ngẫu nhiên,
-    // khung giờ + trần ngày riêng, gửi được tới cả người chưa kết bạn.
+    // khung giờ riêng (không trần ngày), gửi được tới cả người chưa kết bạn.
     SEND_SINGLE_MIN_GAP_SECONDS: int(3, 0, 3600),
     SEND_BATCH_MIN_GAP_SECONDS: int(45, 1, 7200),
     SEND_BATCH_MAX_GAP_SECONDS: int(180, 1, 7200),
     SEND_BATCH_WINDOW_START_HOUR: int(7, 0, 23),
     SEND_BATCH_WINDOW_END_HOUR: int(22, 1, 24),
-    SEND_BATCH_DAILY_CAP: int(100, 0, 5000),
     SEND_BATCH_MAX_ITEMS: int(50, 1, 500),
     /** Tin hẹn giờ / đã duyệt trễ quá bấy nhiêu giờ so với giờ dự kiến thì bỏ, không gửi nữa */
     SEND_MAX_LATENESS_HOURS: int(12, 1, 720),
@@ -121,6 +120,9 @@ export const envSchema = z
     DASHBOARD_PORT: int(3210, 1, 65535),
     // Dashboard tự cập nhật (SSE): khi có tab đang mở, dò kho tìm tin / cảm xúc / file mới mỗi chừng này ms
     DASHBOARD_LIVE_CHECK_MS: int(1000, 200, 60_000),
+    // Hỏi GitHub Release xem có bản mới không (dashboard hiện nút "Có bản mới", sync_status của MCP nhắc). Tắt = không hỏi
+    UPDATE_CHECK_ENABLED: flag(true),
+    UPDATE_CHECK_INTERVAL_HOURS: int(1, 1, 168),
   })
   .refine((e) => e.SEND_BATCH_MIN_GAP_SECONDS <= e.SEND_BATCH_MAX_GAP_SECONDS, {
     message: "SEND_BATCH_MIN_GAP_SECONDS phải <= SEND_BATCH_MAX_GAP_SECONDS",

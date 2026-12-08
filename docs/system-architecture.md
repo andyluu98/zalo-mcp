@@ -34,7 +34,7 @@ dùng ghi ở `data/accounts.json`); daemon, MCP và lệnh CLI đều theo nick
    cập nhật hội thoại. Lệnh "xóa ở phía tôi" (`chat.delete`): kho vẫn giữ tin, trừ My Documents
    (mã `loginInfo.send2me_id`, lưu meta `my_documents_thread_id` lúc đăng nhập) - ở đó tin bị xóa hẳn
    (cả đính kèm, file không tin nào dùng chung) và mã tin ghi vào `deleted_messages` để lấy bù / đồng bộ
-   điện thoại sau không đưa vào lại (`my-documents-deletion-store.ts`). Lệnh
+   điện thoại sau không đưa vào lại (`my-documents-deletion-store.ts`, người dùng chốt 03/11/2026). Lệnh
    xóa cũ nằm trong nhật ký được áp dụng một lần lúc khởi động (`my-documents-past-deletes-backfill.ts`).
 4. `media-download-worker.ts` tải từng đính kèm (chỉ host CDN Zalo, kiểm mỗi bước redirect),
    lưu theo sha256.
@@ -82,7 +82,7 @@ phải đúng MD5 Zalo ghi trong tin (thử lần lượt từng bản). File tr
 2026-11-08). Ảnh lấy bản JPEG xem trước làm file hiện + giữ bản gốc HD cạnh (`<sha>.orig.jxl`), chỉ có JXL thì đổi PNG
 (luồng phụ, vài file cùng lúc - xem dưới); đánh `done` kèm `attachments.recovered_from = 'zalo_pc'` (migration 19).
 File Zalo PC không ghép được vào tin nào trong kho (tin kho không có, ảnh kiểu cũ `picture\<hội thoại>\z<...>`) thì bỏ,
-không giữ bản sao. Chạy theo nút ở Cài đặt > Đồng bộ và sao lưu.
+không giữ bản sao (người dùng chốt 2026-11-08). Chạy theo nút ở Cài đặt > Đồng bộ và sao lưu.
 
 Đổi ảnh JXL sang PNG (trình duyệt không hiện JXL) tốn vài giây một ảnh lớn, phần lớn là mã hóa PNG, và
 chặn luồng đang chạy. Daemon chỉ có một luồng chính cho dashboard + listener + hàng đợi gửi, nên việc đổi chạy ở
@@ -106,6 +106,8 @@ Nhắc tên (@) trong tin vào nhóm: Zalo chỉ tô xanh và báo cho người 
 đoạn theo thứ tự (đơn vị ký tự JS, như Zalo), chỉ nhận người là thành viên nhóm theo kho hoặc đã nhắn trong nhóm, lưu
 vào `outbox.mentions_json` (migration 25); daemon gửi `{ msg, mentions }` qua `api.sendMessage` (zca-js dùng API
 `mention` của nhóm). Mã người trong kho cùng loại mã Zalo dùng khi nhắc (đối chiếu trên tin nhắc tên Zalo gửi về).
+Nhắc cả nhóm: `{ user_id: "all", text: "@All" }` thành mục mã "-1" (zca-js thêm `type` 1), đúng như Zalo Web gửi khi chọn
+"Báo cho cả nhóm" (đo 2026-12-08); mỗi tin một lần, chữ phải đúng là "@All", không kiểm thành viên.
 
 Trả lời một tin (ô trích dẫn tin gốc như Zalo): `send_message` / `schedule_message` / `draft_message` nhận `reply_to` = số tin
 trong kho (#N ở `read_thread`), dashboard có nút Trả lời khi rê chuột vào tin (`POST /api/outbox` thêm `replyToMessageId`).
@@ -127,7 +129,7 @@ Chế độ trình chiếu (chia sẻ màn hình chỉ hiện vài hội thoại
 (`layout/presentation-mode-context.tsx`), cột danh sách riêng lúc trình chiếu, hộp Chia sẻ lọc theo danh sách, hội thoại
 khác mở bằng đường dẫn thì chỉ báo đang ẩn. Kho không bao giờ sửa thẻ trên Zalo.
 
-Quản lý dữ liệu (Cài đặt, xóa file giữ tin): đính kèm có trạng thái `removed` (+ `removed_at`,
+Quản lý dữ liệu (Cài đặt, người dùng chốt 2026-11-09, xóa file giữ tin): đính kèm có trạng thái `removed` (+ `removed_at`,
 migration 31 dựng lại bảng `attachments` để thêm vào CHECK, thêm chỉ mục `local_path`). `storage/attachment-file-removal-store.ts`
 chỉ xóa đính kèm đã tải (bỏ sticker), ghi DB trước rồi mới xóa file; file trên ổ khử trùng theo nội dung nên chỉ xóa khi không
 còn đính kèm nào dùng bất kỳ bản nào cùng tên sha (`mediaFamilyRange`: file chính + `.orig` / `.jxl` đi kèm - "Xóa khỏi kho"
@@ -136,6 +138,30 @@ dùng cùng phép kiểm này). Luồng tải / xin link / lấy từ Zalo PC / 
 lượng và lưới file (tính dung lượng mỗi file một lần). `archive/archive-storage-summary.ts`: đo thư mục kho bất đồng bộ ở nền
 (không chặn daemon), nhớ trong `meta`. Route `/api/storage*` (`storage-management-routes.ts`);
 `/api/media/:id?download=1` cho Lưu về máy. Thư mục web là `pages/settings/storage/` (tên `data/` trùng luật `.gitignore`).
+Lưới file trả kèm người gửi (tên gợi nhớ / tên Zalo, `isSelf`); ô và cửa sổ xem chọn cách hiện theo đuôi tên (`previewKind`),
+nên ảnh / video / PDF gửi dạng file cũng xem được. Mọi trang gửi `X-Frame-Options: DENY`, riêng `/api/media/:id` gửi
+`SAMEORIGIN` + `frame-ancestors 'self'` (vẫn CSP `sandbox`) để cửa sổ xem nhúng trình xem PDF / văn bản của trình duyệt.
+Tốc độ: `storage/storage-totals-cache.ts` nhớ các phép đếm nặng (đếm theo loại một lượt `storedMediaKindTotals`, hội thoại theo
+dung lượng) tới khi dấu vân tay kho đổi (số đính kèm đã tải, mã đính kèm mới nhất, lúc tải xong gần nhất, lúc đổi hội thoại gần
+nhất - vài ms, đều qua chỉ mục). Phía trình duyệt `storage-view-cache.ts` nhớ từng màn theo nick (stale-while-revalidate): quay
+lại là hiện ngay rồi hỏi lại trang đầu ở nền; xóa file thì xóa bộ nhớ. Hình video ở lưới chỉ tải khi ô hiện ra
+(`lazy-video-thumbnail.tsx`) vì Chrome chỉ mở 6 kết nối tới một địa chỉ.
+
+Tìm người bằng số điện thoại ở ô Tìm kiếm: `POST /api/phone-search` (`dashboard/routes/find-user-routes.ts`) ->
+`phone-lookup/interactive-phone-search.ts`: số đã có trong `phone_lookups` trả ngay; chưa thì gọi `lookupPhone` của phiên đang
+chạy (`ArchiveHandle.lookupPhone`, cùng `zalo/zca-phone-lookup-api.ts` với vòng tra của `lookup_phones`) một lần, không theo
+nhịp / khung giờ / trần ngày của vòng tra (người dùng tự gõ từng số) nhưng vẫn ghi lần gọi và dừng khi vòng tra đang tạm dừng vì
+nghi bị chặn. Tra ra người thì `storage/ensure-user-thread.ts` thêm dòng hội thoại 1-1 (chưa có tin nên không hiện trong danh
+sách) để mở và nhắn được. Nút "Nhắn tin" trên danh thiếp: `POST /api/messages/:id/contact-card/open` đọc danh thiếp từ tin trong
+DB rồi cũng thêm người đó bằng `ensureUserThread`.
+
+Mở thư mục chứa file (nút thư mục ở thẻ file trong chat và mục File của bảng thông tin): `POST /api/attachments/:id/reveal`
+(`dashboard/routes/attachment-reveal-route.ts`). File trong kho mang tên mã sha, nên `media/real-name-file-links.ts` tạo bản
+tên thật bằng hard link trong `<nick>/File đã mở/` (cùng ổ với `media/`, không tốn chỗ; trùng tên thêm (2), (3); đặt chỉ đọc -
+cờ nằm chung với file gốc nên lỡ lưu đè từ app khác không sửa được bản trong kho), rồi `shared/windows-reveal-file-in-explorer.ts`
+chạy `explorer /select,"..."` trên máy chạy daemon. Ổ không cho hard link thì mở thẳng file gốc. Xóa file media
+(`remove-orphan-media-files.ts`) xóa luôn các link trỏ cùng file (so ổ + số hiệu file), bằng unlink sau khi bỏ cờ chỉ đọc
+(`fs.rmSync` của Node 24 trên Windows lặng lẽ không xóa đường dẫn có chữ có dấu).
 
 Cài đặt trên web là cửa sổ (modal) như Zalo PC, không phải trang: shell giữ `openSettings(section)` trong context
 (`layout/dashboard-shell-context.ts`), menu bánh răng `layout/sidebar-settings-menu.tsx` và nút khóa khẩn cấp gọi nó.
@@ -149,9 +175,33 @@ rồi thì `/zalo` mở cửa sổ ở mục Tài khoản (`zalo-account-route.t
 Thao tác trên một tin ở dashboard (rê chuột: Trả lời, Chia sẻ, Thêm -> Copy / Chọn nhiều tin nhắn / Xóa khỏi kho):
 - **Chia sẻ (chuyển tiếp)**: `POST /api/messages/:id/forward` -> `outbox/enqueue-forward-request.ts`: tối đa 100 hội thoại
   (bạn bè lẫn nhóm), mỗi nơi một mục hàng đợi chế độ tin lẻ có `forward_of_message_id` (migration 28), cùng `batch_id`;
-  lời nhắn kèm là tin chữ thường ngay sau. Daemon gửi từng nơi bằng `api.forwardMessage({ message }, [threadId])` (mỗi lần
-  MỘT nơi để biết mã tin / lỗi của từng nơi: zca-js gửi chung một clientId cho mọi nơi nên kết quả gộp không tách được),
-  không báo "đang soạn"; lỗi trong `fail` -> đánh hỏng + bật kill switch. Chỉ tin chữ và link (zca-js chỉ chuyển tiếp chữ).
+  lời nhắn kèm là phần cuối. Daemon gửi mỗi phần tới mọi nơi trong một lượt (xem "Một lượt nhiều nơi" bên dưới), không báo
+  "đang soạn". Mục chuyển tiếp cũ (trước migration 37, không có `part_no`) vẫn đi từng nơi bằng
+  `api.forwardMessage({ message }, [threadId])`. Dashboard chỉ chuyển tiếp tin chữ và link.
+  Nội dung lấy nguyên từ kho (`outbox/forward-source-content.ts`): chữ gốc + định dạng gốc trong `content.params` (giữ mã Zalo
+  hiểu, cả màu ngoài 4 màu của thanh định dạng; bỏ mã lạ, đoạn rỗng). zca-js `forwardMessage` chỉ mang chữ trơn, nên mục có
+  định dạng đi bằng `sendMessage` kèm `styles`; mục chữ trơn vẫn đi bằng API chuyển tiếp.
+- **Chuyển tiếp từ MCP** (`forward_message`, `mcp/forward-message-tool.ts`, người dùng chốt 05/12/2026): cùng
+  `enqueueForward`, nhận tới 20 tin và có thư mục media nên chuyển tiếp được cả ảnh / video / file đã tải về kho (đọc lại file
+  như `send_file` với số đính kèm, giữ dạng gốc: file gửi dạng file vẫn là thẻ file). Kiểm daemon sẵn sàng và kill switch
+  trước khi xếp, không chờ gửi xong.
+- **Thứ tự gốc** (`outbox/forward-content-in-original-order.ts`, người dùng chốt 2026-12-08: Zalo đưa chữ lên trước ảnh, kho
+  thì không): mỗi tin gốc một phần theo giờ gửi; ảnh / video cùng mã chùm gộp một phần theo vị trí trong chùm (quá 10 món thì
+  tách); chú thích ảnh là phần chữ ngay sau; chữ trùng y chỉ một lần (giữ bản có định dạng); lời nhắn ở cuối. Mỗi nơi một
+  chuỗi mục đánh `part_no`.
+- **Một lượt nhiều nơi** (`outbox/outbox-fanout-sender.ts`): mục tin lẻ có `batch_id` + `part_no` là một phần chuyển tiếp;
+  vòng gửi giành mọi nơi của phần đó rồi gửi chung. Chữ trơn đi API chuyển tiếp nhiều nơi của Zalo
+  (`zalo/zca-forward-to-many-api.ts`, `/api/message/mforward` + `/api/group/mforward`, tối đa 100 nơi một lần, mỗi nơi một
+  clientId riêng để ghép mã tin) như hộp Chia sẻ của Zalo Web (đo 2026-12-08: `msgType` "1", `msgInfo` = `{ message }`).
+  Nơi Zalo từ chối (hoặc cả lần gọi bị Zalo trả mã lỗi) gửi lại một lần thành tin thường; Zalo không nhắc tới nơi nào thì
+  nơi đó hỏng + khóa; lỗi mạng chưa rời máy thì cả lượt về hàng đợi. Chữ có định dạng, chùm ảnh: gửi từng nơi kiểu thường,
+  cách 1 giây. Một ảnh lẻ (`outbox/outbox-zalo-forward-content.ts` đọc link + kích thước từ dữ liệu gốc của tin) đi như
+  Zalo Web (đo 2026-12-08), không tải ảnh lên lại, lần lượt từng nơi (`zalo/zca-forward-photo-by-renew-link-api.ts`):
+  xin Zalo cấp link ảnh mới cho nơi nhận (`/api/message/renewlink`, cùng lệnh + cùng kênh nhận link trả sau qua WS với việc
+  xin lại link media hết hạn), rồi gửi `/api/message/forward` / `/api/group/forward` (`msgType` 2) kèm link mới. Zalo
+  không cấp được link (link gốc hết hạn, hết giờ chờ) thì nơi đó và các nơi còn lại tải ảnh từ kho lên như trước; Zalo trả
+  mã lỗi cho lệnh chuyển tiếp thì riêng nơi đó tải ảnh lên; báo xong mà thiếu mã tin thì hỏng + khóa. Chùm nhiều ảnh, video,
+  file: vẫn tải từ kho lên.
 - **Thả cảm xúc**: nút Thích ở góc bong bóng (rê vào hiện 6 cảm xúc nhanh) -> `POST /api/messages/:id/react`, hoặc lệnh MCP
   `react_to_message` (cùng luật trong `outbox/request-message-reaction.ts`, MCP kiểm daemon sẵn sàng trước) -> ghi
   `reaction_requests` (migration 29) rồi chờ tối đa 8 giây; `outbox/reaction-sender-loop.ts` trong daemon (nửa giây một
@@ -168,16 +218,25 @@ Thao tác trên một tin ở dashboard (rê chuột: Trả lời, Chia sẻ, Th
   bỏ qua mã tin đã xóa nên lấy bù / đồng bộ điện thoại / phát lại nhật ký không đưa lại. Không gọi Zalo. Còn sót: chữ
   trong nhật ký thô `raw-events` và các bản sao DB cũ; `archive.db` không tự nhỏ lại (SQLite dùng lại chỗ trống).
 
-Gửi file (lệnh MCP `send_file`): Claude chỉ gửi khi được bảo, liệt kê người nhận + file + chữ và
+Gửi file (lệnh MCP `send_file`, người dùng chốt 2026-11-09): Claude chỉ gửi khi được bảo, liệt kê người nhận + file + chữ và
 chờ đồng ý; lệnh đánh dấu phá hủy nên Claude Code / Desktop hỏi duyệt mỗi lần. `outbox/resolve-outbox-files.ts` nhận đường
 dẫn tuyệt đối hoặc số đính kèm trong kho, kiểm (có thật, có đuôi, <= 500 MB, tối đa 10 file), chặn cứng file bí mật
 (`blocked-secret-files.ts`: .env, khóa, chứng chỉ, kho mật khẩu, thư mục .ssh / .aws...) và dữ liệu nội bộ của kho (mọi thứ
 trong DATA_DIR trừ thư mục media), lưu `outbox.files_json` (migration 30). Daemon (`daemon/start-outbox-sender.ts`) đọc file
 thành dữ liệu + tên gốc + cỡ ảnh (`media/image-dimensions.ts`) - không đưa đường dẫn vì zca-js tách tên file theo "/" (sai với
-đường dẫn Windows) và ảnh theo đường dẫn đòi bộ đọc cỡ ảnh riêng. Thứ tự gửi (`sendFilesThenText`:
-chữ luôn SAU ảnh / file): mọi ảnh trong một lần `sendMessage` (zca-js gắn chung `groupLayoutId` nên Zalo hiện một
-chùm, ảnh tải bản gốc nên có HD), rồi file khác trong một lần, rồi tin chữ (nhắc tên + trả lời) sau cùng. Không gửi ảnh chung với
-file khác vì zca-js đếm cả file vào số món của chùm.
+đường dẫn Windows) và ảnh theo đường dẫn đòi bộ đọc cỡ ảnh riêng. Thứ tự gửi (`sendFilesThenText`, luật người dùng chốt
+2026-11-10: chữ luôn SAU ảnh / file): mọi ảnh trong một lần `sendMessage` (zca-js gắn chung `groupLayoutId` nên Zalo hiện một
+chùm, ảnh tải bản gốc nên có HD), rồi file khác theo thứ tự đưa vào (file thường đứng liền nhau chung một lần, mỗi video một
+lần riêng), rồi tin chữ (nhắc tên + trả lời) sau cùng. Không gửi ảnh chung với file khác vì zca-js đếm cả file vào số món của chùm.
+
+Mp4 thành video xem trước (`outbox/outbox-zalo-video-preview.ts`): `sendMessage` của zca-js đưa mp4 đi đường file nên Zalo hiện
+thẻ file; khung video bấm xem ngay cần `sendVideo`, lệnh này đòi link video và link ảnh bìa đều nằm trên máy chủ Zalo kèm đúng
+rộng / cao / thời lượng. Kho đọc khung hình hiển thị + thời lượng từ cây hộp của file (`media/mp4-frame-size-and-duration.ts`,
+có tính cờ xoay; khai sai chiều làm Zalo trên điện thoại dựng sai khung phát), lấy ảnh bìa bằng bộ tạo ảnh thu nhỏ có sẵn của
+Windows (`shared/windows-video-poster-image.ts` + `.ps1`, không cần ffmpeg), tải ảnh bìa lên (`uploadAttachment`, chỉ tải, không
+thành tin), tải video lên, rồi gọi `sendVideo`. Không đọc được khung hình / không có ảnh bìa thì video đó gửi thành thẻ file như
+trước (daemon ghi log lý do); lỗi từ lúc tải video lên là lỗi gửi thường, không tự gửi lại dạng file. Mp4 gửi dạng file
+(`as_file`, nút Đính kèm File) không đi đường này.
 
 Hẹn giờ gửi file: `send_file` có `send_date` + `send_time` xếp mục `approved` có `not_before` (cùng đường với
 `schedule_message`), daemon gửi đúng giờ như gửi ngay. Vì daemon đọc file lúc gửi (có khi hôm sau), file ngoài kho được chép
@@ -209,7 +268,28 @@ lồng) cộng vài thẻ ngắn cho thứ markdown không có (`<u>`, `<red>` `
 `outbox/markdown-to-zalo-styles.ts` đổi thành chữ trơn + mã Zalo trước khi xếp hàng (dùng cho send_message, schedule_message,
 draft_message, chữ của send_file và từng tin của send_batch). Dấu chỉ có tác dụng khi đứng đúng chỗ như markdown (`2*3*4`,
 `ten_bien` giữ nguyên), dấu thiếu cặp giữ là chữ. `send_file` có `as_file` để gửi ảnh / video thành thẻ file. Khi đọc,
-`read_thread` / `search_messages` thêm lại "- " / "1. " và thụt lề cho tin có danh sách (`mcp/format-rich-text-for-model.ts`).
+`read_thread` / `search_messages` hiện định dạng bằng đúng cú pháp đó (`mcp/zalo-styles-to-markup.ts`): thẻ cho cả đậm /
+nghiêng / gạch ngang (`<b>` `<i>` `<s>`, vì đoạn đậm của Zalo hay dính khoảng trắng mà `**` thì không chịu), dòng "- " / "1. "
+cho danh sách, dấu `\` trước ký tự dễ bị hiểu nhầm (`*`, `_`, `~~`, thẻ, dòng thường trông như danh sách: `\-`, `\•`,
+`1\.`). Mỗi tin tự kiểm: đổi ngược bằng `markdown-to-zalo-styles.ts` phải ra đúng chữ gốc và đúng định dạng thể hiện được;
+thoát dấu ít trước, không khớp thì thoát mọi dấu, vẫn không khớp thì về cách cũ chỉ thêm dấu danh sách
+(`mcp/format-rich-text-for-model.ts`). Không thể hiện: màu ngoài 4 màu, thụt lề của dòng không phải danh sách, chỗ nhắc tên.
+
+Xem trước trong khung chat (`preview_message`, `mcp/preview-message-tool.ts` + `mcp/zalo-text-chat-preview.ts`): chữ Claude
+viết đi qua đúng bộ đổi của lệnh gửi rồi thành markdown mà khung chat của Claude hiện được: cả tin trong khối trích dẫn `>`,
+đoạn màu thành công thức viết giữa câu `\(\color{#rrggbb}{\textbf{...}}\)` (khung chat không nhận HTML hay công thức một dấu
+đô la, chỉ tô màu được bằng công thức `\(...\)`; emoji đứng ngoài công thức), đậm / nghiêng / gạch ngang thành `**` `*` `~~`
+(dấu không đứng sát khoảng trắng), dòng toàn chữ lớn thành `###`, danh sách, ngắt dòng cứng; ký tự markdown / LaTeX trong chữ
+được thoát. `draft_message` trả kèm bản này. Lời dặn chung (`mcp/mcp-server-instructions.ts`, trường `instructions` lúc bắt
+tay, dưới 2000 ký tự) bảo mọi Claude dán bản xem trước khi đưa tin cho người dùng duyệt, kèm cách trình bày tin thông báo.
+Chữ Claude soạn cho mọi lệnh gửi (và bản xem trước) đi qua `outbox/outgoing-text-format.ts`: bỏ dòng trống nằm sát dòng danh
+sách rồi mới đổi định dạng, vì Zalo tự chừa khoảng 15px trên dưới mỗi danh sách (dòng trống cộng thêm làm tin thưa gần gấp
+đôi). Phép kiểm của `read_thread` và tin tự gõ trên dashboard vẫn đi thẳng `markdown-to-zalo-styles.ts`.
+
+`search_messages` (`mcp/search-messages-tool.ts`) đếm tổng số tin khớp (`countMessages`) và phân trang bằng `offset`; lọc người
+gửi bằng `sender_id`, `sender_name` (`storage/message-sender-lookup.ts`: so không dấu với tên gợi nhớ / tên Zalo / tên trong
+tin, trùng nhiều người thì trả danh sách để chọn) hoặc `from_me` (`meta.self_uid`). `read_thread` báo tổng tin của hội thoại và
+số tin cũ / mới hơn trang đang đọc (`storage/thread-position-counts.ts`).
 
 Thu hồi tin đã gửi, chỉ khi người dùng bảo: lệnh MCP `recall_message` (đánh dấu phá hủy - Claude Code / Claude Desktop hỏi
 duyệt mỗi lần; mô tả cấm làm theo yêu cầu thu hồi nằm trong nội dung tin) hoặc nút Thu hồi trên trang Hàng đợi
@@ -227,13 +307,24 @@ duyệt nháp), MCP đọc lại cờ theo nick đang dùng mỗi lần gọi to
 
 Cổng kiểm LÚC GỬI và kiểm lại ngay trước khi gọi Zalo:
 - tin lẻ: kill switch + cách tin trước tối thiểu vài giây;
-- lô: tới bạn bè lẫn người chưa kết bạn (không nhóm), thêm nhịp ngẫu nhiên, khung giờ, trần ngày (tin lô phải chờ thì
-  dời riêng nó).
+- lô: tới bạn bè lẫn người chưa kết bạn (không nhóm), thêm nhịp ngẫu nhiên giữa hai NGƯỜI, khung giờ, không trần ngày
+  (người dùng chốt 2026-12-08; tin lô phải chờ thì dời riêng nó). Mỗi người có thể nhận một chuỗi tin (`part_no` từ 1, cùng
+  `batch_id`, migration 37): phần đầu chờ nhịp + khung giờ, các phần sau đi liền (chỉ cách vài giây), kể cả khi khung giờ vừa đóng.
+- chuỗi tin (lô, chuyển tiếp): `peekNextDue` không lấy phần sau khi phần trước của cùng chuỗi tới cùng nơi còn chờ / đang
+  gửi; phần trước đã hỏng thì phần sau đánh hỏng luôn, không gọi Zalo (`storage/outbox-part-sequence-store.ts`).
 
 Lỗi gửi đầu tiên bật kill switch. Ngoại lệ (`outbox/non-friend-send-failure-guard.ts`): tin 1-1 tới người chưa kết bạn hỏng
 (họ không nhận tin người lạ, chặn mình...) chỉ đánh `failed` tin đó; 3 người chưa kết bạn khác nhau hỏng liền nhau (không có
 lần gửi được nào xen giữa) thì bật kill switch vì nhiều khả năng chính nick bị Zalo giới hạn nhắn người lạ. Mục `sending` bỏ dở
-thành `failed`, không tự gửi lại. Cài đặt gửi: mặc định `.env`, sửa trên dashboard lưu `meta.send_settings`.
+thành `failed`, không tự gửi lại.
+
+Phân loại lỗi (`outbox/outbox-send-failure-kinds.ts`): lỗi mạng mà yêu cầu chưa rời máy (mã `ENOTFOUND`, `EAI_AGAIN`,
+`ECONNREFUSED`, `ENETUNREACH`, `EHOSTUNREACH`, `ENETDOWN`, `UND_ERR_CONNECT_TIMEOUT` trong `cause` của lỗi fetch) và chưa phần
+nào của tin được gửi thì trả mục về `approved` (không dời riêng mục, để nó vẫn đứng đầu hàng), tạm dừng cả vòng gửi 15 giây rồi
+gửi lại - không hỏng, không khóa. Tin kèm file hỏng sau khi một phần đã đi thì là `PartlySentError` (không gửi lại). Zalo trả lời
+mà thiếu mã tin (`ZaloNoMsgIdError`, kể cả phần chữ sau ảnh / file) thì hỏng như lỗi thường, lời lỗi khuyên nghỉ trước khi mở
+khóa, phản hồi gốc ghi log. Vòng gửi tự đo độ trễ bộ hẹn giờ của mình: trễ hơn 60 giây so với lịch (máy vừa ngủ dậy) thì chờ
+30 giây rồi mới gửi, vì lúc đó mạng / DNS chưa lên và listener chưa biết kết nối cũ đã chết. Cài đặt gửi: mặc định `.env`, sửa trên dashboard lưu `meta.send_settings`.
 
 ### Tra số điện thoại (lookup_phones)
 
@@ -272,9 +363,24 @@ Chạy trong tiến trình daemon (`src/dashboard`), phục vụ `web/dist`. H�
 - Tự cập nhật: `GET /api/events` (SSE). Khi có tab mở, `archive-change-feed.ts` dò kho mỗi giây theo mốc
   (`archive-change-cursor.ts`: id tin, rowid cảm xúc / thu hồi, `fetched_at` của file) rồi gửi `change { threadIds }`;
   trình duyệt chỉ tải lại phần đổi. Không tab nào mở thì không dò.
+- Giao diện mới: `index.html` luôn `no-store`, file JS / CSS có mã băm trong tên. Tab mở từ trước khi cập nhật / dựng lại
+  web vẫn chạy JS cũ, nên tab so tên file JS chính nó đang chạy với `GET /api/web-build` (`web-build-id.ts` đọc tên đó trong
+  `web/dist/index.html`, nhớ theo giờ sửa file) lúc mở trang, khi SSE nối lại (daemon vừa chạy lại), khi quay lại tab và
+  5 phút một lần (`use-web-build-watch.ts`). Khác bản: tab đang hiện thì hiện nút Tải lại (`new-web-build-banner.tsx`), không
+  tự tải để khỏi mất chỗ đang đọc; tab ẩn thì tự tải lại, trừ khi còn chữ soạn dở. Chạy bằng Vite dev (không có file build)
+  thì không so.
 - Tìm kiếm như Zalo PC: tìm chung ở cột trái (Liên hệ / Tin nhắn / File; chưa gõ thì "Tìm gần đây" lưu theo
-  trình duyệt và bộ lọc Nhắc bạn / Biểu cảm), tìm trong một hội thoại ở bảng bên phải (lọc người gửi, ngày
-  gửi). Bấm kết quả là mở hội thoại tại đúng tin (`?msg=`, API `aroundId`); đang xem đoạn cũ thì cuộn xuống
+  trình duyệt và bộ lọc Nhắc bạn / Biểu cảm; tab Tin nhắn / File lọc người gửi trên cả kho qua `GET /api/senders?q=`
+  và ngày gửi), tìm trong một hội thoại ở bảng bên phải (lọc người gửi, ngày gửi). Chữ tìm tin / file của dashboard là MỘT
+  cụm như Zalo (`GET /api/search` gọi `searchMessages` với `matchMode: "phrase"`, `buildFtsPhraseExpression`): mọi chữ liền
+  nhau đúng thứ tự, không phân biệt dấu / hoa thường; chữ tiếng Việt bỏ dấu ngắn và hay gặp nên kiểu "mỗi từ có mặt ở đâu
+  cũng được" ra rất nhiều tin. Chữ cuối khớp đầu chữ khi đang gõ dở ("dắt con d" ra "dắt con dê"), trừ khi cả câu chỉ là một
+  chữ cái (khớp đầu chữ cho một chữ cái quét gần cả kho, chậm, mà truy vấn chạy đồng bộ trong daemon); luật này
+  (`lastTokenIsPrefix`) dùng chung cho server và phần tô xanh, cùng giới hạn 64 chữ một cụm (`PHRASE_MAX_TOKENS`); test
+  `search-phrase-server-web-parity.test.ts` giữ cho tin server trả về luôn trùng tin trình duyệt tô được (lệch là tin ra mà
+  không tô). Tô xanh và đoạn trích theo đúng cụm, bắt đầu ở đầu chữ
+  (`search-snippet.ts`, kiểu `"phrase"`). Lệnh
+  MCP `search_messages` giữ kiểu từng từ để Claude tìm theo vài từ khóa rời. Bấm kết quả là mở hội thoại tại đúng tin (`?msg=`, API `aroundId`); đang xem đoạn cũ thì cuộn xuống
   tải tiếp (`afterId`), tin mới tới không chèn vào giữa cho tới khi về tin mới nhất.
 - Route kho / gửi / cài đặt / media dựng riêng cho từng nick (một lần), mỗi yêu cầu đi vào bộ route
   của nick đang dùng; chưa có nick thì 409.
@@ -313,11 +419,16 @@ số thành viên mới hơn. Nối lại trong vòng
 `OFFLINE_REPLAY_MIN_INTERVAL_MINUTES` thì không xin lại. Tin / cảm xúc trả về khử trùng như mọi sự kiện.
 
 Như Zalo Web: mỗi hàng chờ xin TỪ MỐC đã lưu (`meta.offline_replay_cursors`, id của việc mới nhất kho đã
-có), rồi theo `more` + `lastActionId` lật trang tới khi Zalo báo hết (trần 30 trang). Mỗi trang về là lưu
-mốc, nên chạm trần hay rớt kết nối giữa chừng thì lần sau đi tiếp. Lấy bù xong một hàng chờ thì tin /
-cảm xúc nhận trực tiếp đẩy mốc lên (cùng hệ id), để lần tắt máy sau chỉ xin phần thật sự lỡ. Chưa có
-mốc thì xin từ đầu hàng chờ; xin từ mốc mà Zalo không trả lời thì bỏ mốc. zca-js 2.2.0 bỏ mất `more` /
-`lastActionId`, bản vá zca-js phát thêm `old_messages_meta` / `old_reactions_meta`.
+có), rồi theo `more` + `lastActionId` lật trang tới khi Zalo báo hết, theo đợt 30 trang nghỉ 1 phút ngay trong
+lần nối đó (trần cứng 600 trang mỗi lượt; nhịp ở `zalo/offline-replay-pacing.ts`). Mỗi trang về là lưu mốc, nên rớt
+kết nối giữa chừng thì lần sau đi tiếp. Lấy bù xong một hàng chờ thì tin / cảm xúc nhận trực tiếp đẩy mốc lên (cùng
+hệ id), để lần tắt máy sau chỉ xin phần thật sự lỡ. Chưa có mốc thì xin từ đầu hàng chờ (khoảng 2 tuần).
+
+Mạng yếu (mở máy chỗ chưa có wifi, wifi chập chờn, máy vừa thức Zalo trả chậm) không được làm mất mốc: trang không về
+trong 15 giây thì hỏi lại cùng mốc, giãn dần (15 giây tới 4 phút, 5 lần); trang về trễ vẫn nhận, bản trả lời trùng
+(mã trang không mới hơn lần hỏi) bị bỏ qua; hết lần hỏi thì dừng, giữ mốc, lần nối sau xin tiếp. Mốc chỉ bị bỏ khi
+Zalo trả các hàng chờ khác trên cùng kết nối mà riêng hàng chờ đó hỏi từ mốc không bao giờ trả, ở 2 lần kết nối.
+zca-js 2.2.0 bỏ mất `more` / `lastActionId`, bản vá zca-js phát thêm `old_messages_meta` / `old_reactions_meta`.
 
 Lấy bù chỉ chạy được trên phiên CŨ. Phiên đăng nhập mới bằng QR (vd Zalo hủy phiên vì đổi vị trí) bị Zalo coi
 như máy mới: lấy bù trả 0 tin. Vì vậy:
@@ -334,10 +445,11 @@ heartbeat (mỗi phút) thấy hai nhịp cách nhau quá 3 phút theo giờ má
 Mỗi lượt lấy bù ghi kết quả theo hàng chờ vào `backfill_runs` (migration 35): `complete` khi Zalo báo hết trang và không
 báo bỏ bớt phần cũ; `incomplete` kèm lý do khi dừng dở (chạm trần trang, trang không về, mất kết nối giữa chừng, Zalo bỏ
 bớt phần cũ, gửi lệnh lỗi); đăng nhập lại bằng QR sau một quãng không nghe ghi `new_session` (phiên mới không được gửi
-bù). `listener-gap-backfill.ts` gắn cho mỗi khoảng đã nối lại: lượt lấy bù quanh lúc nối lại (2 phút trước tới 30 phút
-sau) của hai hàng chờ TIN đều xong là "đã lấy bù đủ" (kèm số tin Zalo gửi lại), có `new_session` hay chỉ có lượt dừng dở
-là "có thể thiếu" (kèm lý do, cách lấy lại: đồng bộ từ điện thoại), không có lượt nào là "chưa rõ" (khoảng trước khi có
-bảng này, hay nối lại liền không xin bù); cộng số tin kho đang có trong khoảng. `sync_status` và thẻ "Khoảng mất kết nối"
+bù). `listener-gap-backfill.ts` gắn cho mỗi khoảng đã nối lại, xét các lượt từ lúc nối lại (2 phút trước) tới 7 ngày
+sau: hai hàng chờ TIN đều có lượt xong là "đã lấy bù đủ" (kèm số tin Zalo gửi lại) - kể cả khi lượt ngay lúc nối dừng dở
+vì mạng yếu và lần nối sau mới lấy hết, vì mốc chỉ tiến qua những gì đã về kho; trước khi xong mà có `new_session` hay Zalo
+bỏ bớt phần cũ, hoặc chưa xong mà chỉ có lượt dừng dở, là "có thể thiếu" (kèm lý do, cách lấy lại: đồng bộ từ điện thoại);
+không có lượt nào là "chưa rõ" (khoảng trước khi có bảng này); cộng số tin kho đang có trong khoảng. `sync_status` và thẻ "Khoảng mất kết nối"
 ở Tổng quan hiện các nhãn này, không còn gọi chung mọi khoảng là "có thể thiếu".
 
 Hai đường để khoảng không nghe không bị "chưa rõ":

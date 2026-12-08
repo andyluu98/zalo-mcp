@@ -69,6 +69,9 @@ export type StoredMediaFile = {
   sentAt: string;
   messageId: number;
   threadId: string;
+  /** Người gửi: tên gợi nhớ, tên Zalo hay tên hiện trong tin; `isSelf` = tin của chính mình */
+  senderName: string | null;
+  isSelf: boolean;
   durationMs: number | null;
   /** Số tin khác cũng dùng đúng file này trên ổ: xóa ở đây thì ổ chưa trống ra */
   sharedWith: number;
@@ -82,6 +85,25 @@ function countAndDedupedBytes(db: DatabaseSync, where: string, params: Record<st
   return db
     .prepare(`SELECT COALESCE(SUM(c), 0) AS n, COALESCE(SUM(sz), 0) AS b FROM (SELECT COUNT(*) AS c, MAX(a.size_bytes) AS sz ${where} GROUP BY a.local_path)`)
     .get(params) as { n: number; b: number };
+}
+
+/**
+ * Số file + dung lượng (mỗi file một lần) theo từng tab Ảnh / Video / File / Tin thoại trong MỘT lượt quét, thay cho bốn lượt
+ * `storedMediaFiles` riêng. Cùng phép đếm với lưới file của từng tab (ảnh gif tính vào tab Ảnh).
+ */
+export function storedMediaKindTotals(db: DatabaseSync): Array<{ kind: Exclude<FileTab, "all">; files: number; bytes: number }> {
+  const rows = db
+    .prepare(
+      `SELECT tab, COALESCE(SUM(c), 0) AS n, COALESCE(SUM(sz), 0) AS b FROM (
+         SELECT CASE a.kind WHEN 'gif' THEN 'photo' ELSE a.kind END AS tab, COUNT(*) AS c, MAX(a.size_bytes) AS sz
+         FROM attachments a JOIN messages m ON m.msg_id = a.msg_id
+         WHERE a.status = 'done' AND a.local_path IS NOT NULL AND a.kind IN (${KIND_LIST})
+         GROUP BY tab, a.local_path)
+       GROUP BY tab`,
+    )
+    .all() as Array<{ tab: string; n: number; b: number }>;
+  const byTab = new Map(rows.map((r) => [r.tab, r]));
+  return (["photo", "video", "file", "voice"] as const).map((kind) => ({ kind, files: Number(byTab.get(kind)?.n ?? 0), bytes: Number(byTab.get(kind)?.b ?? 0) }));
 }
 
 /**
@@ -114,6 +136,8 @@ export function storedMediaFiles(
   const rows = db
     .prepare(
       `SELECT a.id, a.kind, a.file_name, a.size_bytes, a.mime, a.sha256, a.local_path, m.sent_at, m.id AS message_id, m.thread_id,
+         m.is_self, m.sender_name,
+         (SELECT COALESCE(c.alias, c.display_name) FROM contacts c WHERE c.user_id = m.sender_id) AS contact_name,
          CASE WHEN a.kind = 'video' AND json_valid(m.raw_json) THEN json_extract(m.raw_json, '$.content.params') END AS video_params
        ${where} ORDER BY ${order} LIMIT :limit OFFSET :offset`,
     )
@@ -135,6 +159,8 @@ export function storedMediaFiles(
         sentAt: String(r.sent_at),
         messageId: Number(r.message_id),
         threadId: String(r.thread_id),
+        senderName: (r.contact_name as string | null) ?? (r.sender_name as string | null) ?? null,
+        isSelf: Number(r.is_self) === 1,
         durationMs: r.video_params ? (videoInfoOf(r.video_params)?.durationMs ?? null) : null,
         sharedWith: Math.max(0, users - 1),
       };

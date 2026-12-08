@@ -9,9 +9,12 @@ import { parseEnv } from "../config/env-schema.js";
 import { UnknownAccountError } from "../daemon/zalo-account-manager.js";
 import { LoginCooldownError } from "../daemon/zalo-login-cooldown.js";
 import { openArchiveDatabase } from "../storage/open-archive-database.js";
+import type { UpdateChecker } from "../shared/github-release-update-check.js";
+import type { PhoneLookupFn } from "../phone-lookup/phone-lookup-loop.js";
 import type { FolderPicker } from "../shared/windows-folder-picker-dialog.js";
+import type { RevealFileInFolder } from "../shared/windows-reveal-file-in-explorer.js";
 import { createDashboardApp } from "./create-dashboard-app.js";
-import type { SessionStatus } from "./dashboard-api-contract.js";
+import type { AppAbout, SessionStatus } from "./dashboard-api-contract.js";
 import { createDashboardAuth } from "./dashboard-auth.js";
 import type { AccountControl, MobileSyncControl } from "./dashboard-context.js";
 import { dashboardPasswordFile } from "./dashboard-password-store.js";
@@ -20,7 +23,9 @@ import { dashboardPasswordFile } from "./dashboard-password-store.js";
 export const TEST_HOST = "127.0.0.1:3210";
 export const TEST_PASSWORD = "mat-khau-dai";
 
-export async function createDashboardHarness(opts: { passwordSet?: boolean; accountIds?: string[]; pickFolder?: FolderPicker } = {}) {
+export async function createDashboardHarness(
+  opts: { passwordSet?: boolean; accountIds?: string[]; pickFolder?: FolderPicker; revealFile?: RevealFileInFolder; updates?: UpdateChecker; about?: AppAbout } = {},
+) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "zam-dash-"));
   const env = parseEnv({ DATA_DIR: dataDir });
   const auth = createDashboardAuth({ passwordFile: dashboardPasswordFile(dataDir), sessionSecretHex: crypto.randomBytes(32).toString("hex") });
@@ -32,6 +37,8 @@ export async function createDashboardHarness(opts: { passwordSet?: boolean; acco
     activeId: nicks.size > 0 ? [...nicks.keys()][0]! : null,
     cooldown: false,
     mobileSync: null as MobileSyncControl | null,
+    phoneLookup: null as PhoneLookupFn | null,
+    listenerConnected: false,
     readOnly: new Set<string>(),
   };
   const status = (): SessionStatus => ({
@@ -41,7 +48,7 @@ export async function createDashboardHarness(opts: { passwordSet?: boolean; acco
       : null,
     selfUid: null,
     displayName: null,
-    listenerConnected: false,
+    listenerConnected: state.listenerConnected,
     listenerRetryAt: null,
     listenerCloseCode: null,
     listenerCloseReason: null,
@@ -68,6 +75,7 @@ export async function createDashboardHarness(opts: { passwordSet?: boolean; acco
     reconnectActive: () => false,
     logoutActive: () => {},
     mobileSync: () => state.mobileSync,
+    phoneLookup: () => state.phoneLookup,
     switchTo: async (id) => {
       if (!nicks.has(id)) throw new UnknownAccountError(`Không có nick ${id}`);
       state.activeId = id;
@@ -75,8 +83,8 @@ export async function createDashboardHarness(opts: { passwordSet?: boolean; acco
   };
 
   const app = createDashboardApp(
-    { env, auth, accounts, version: "0.0.0" },
-    { webDistDir: path.join(dataDir, "no-dist"), allowedHosts: [TEST_HOST], pickFolder: opts.pickFolder },
+    { env, auth, accounts, version: "0.0.0", updates: opts.updates, about: opts.about },
+    { webDistDir: path.join(dataDir, "no-dist"), allowedHosts: [TEST_HOST], pickFolder: opts.pickFolder, revealFile: opts.revealFile },
   );
   const call = (url: string, init: RequestInit & { cookie?: string; host?: string } = {}) =>
     app.request(url, {

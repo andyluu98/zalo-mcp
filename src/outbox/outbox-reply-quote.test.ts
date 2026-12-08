@@ -75,7 +75,7 @@ describe("gửi tin trả lời một tin (ô trích dẫn như Zalo)", () => {
     const { messageId: _drop, ...zaloQuote } = quote;
     assert.deepEqual(toZaloMessage("ok", [], quote), { msg: "ok", quote: zaloQuote });
     const mentions = [{ uid: "101", pos: 0, len: 6 }];
-    assert.deepEqual(toZaloMessage("@Mango ok", mentions, quote), { msg: "@Mango ok", mentions, quote: zaloQuote });
+    assert.deepEqual(toZaloMessage("@Thanh ok", mentions, quote), { msg: "@Thanh ok", mentions, quote: zaloQuote });
   });
 
   it("daemon gửi kèm tin gốc; tin thường thì không", async () => {

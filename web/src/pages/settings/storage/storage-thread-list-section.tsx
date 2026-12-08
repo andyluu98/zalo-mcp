@@ -4,6 +4,9 @@ import { api } from "../../../dashboard-api-client";
 import { IconArrowLeft, IconCheck, IconSearch } from "../../../shared/dashboard-icons";
 import { formatFileSize } from "../../../shared/format-file-size";
 import { ThreadAvatar } from "../../../shared/thread-avatar";
+import { applyRangeToggle, rangeToToggle } from "../../../shared/shift-range-selection";
+import { useActiveAccountId } from "../../../layout/dashboard-shell-context";
+import { clearStorageViewCache } from "./storage-view-cache";
 import { threadDisplayName } from "../../../shared/thread-kind-badge";
 import { useDebouncedValue } from "../../../shared/use-debounced-value";
 import { useLoadMoreWhenVisible } from "../../../shared/use-load-more-when-visible";
@@ -22,6 +25,8 @@ const SORTS: Array<[string, string]> = [
  * Hội thoại xếp theo dung lượng file như "Tin nhắn media" của Zalo PC: tìm theo tên, sắp xếp, tick chọn rồi "Xóa dữ liệu" (xóa
  * file của cả hội thoại, tin nhắn vẫn giữ). Bấm vào tên hội thoại để xem lưới file của nó như Zalo điện thoại.
  */
+const threadKey = (t: StorageThread) => t.threadId;
+
 export function StorageThreadListSection() {
   const { go } = useSettingsView();
   const [query, setQuery] = useState("");
@@ -29,22 +34,29 @@ export function StorageThreadListSection() {
   const [selected, setSelected] = useState<Map<string, number>>(new Map());
   const q = useDebouncedValue(query.trim(), 250);
   const fetchPage = useCallback((offset: number) => api.storageThreads({ sort, query: q || undefined, limit: 50, offset }), [sort, q]);
-  const list = useStoragePagedList<StorageThread, Awaited<ReturnType<typeof fetchPage>>>(fetchPage);
+  const accountId = useActiveAccountId();
+  const scroll = useRef<HTMLDivElement>(null);
+  const list = useStoragePagedList<StorageThread, Awaited<ReturnType<typeof fetchPage>>>(fetchPage, {
+    cacheKey: `${accountId}|threads|${sort}|${q}`,
+    idOf: threadKey,
+    scrollRef: scroll,
+  });
   const removal = useRemoveStoredFiles(() => {
     setSelected(new Map());
+    clearStorageViewCache();
     list.reload();
   });
-  const scroll = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   useLoadMoreWhenVisible({ sentinel, root: scroll, enabled: list.hasMore && !list.error, busy: list.loading, onLoadMore: list.loadMore });
 
-  const toggle = (t: StorageThread) =>
-    setSelected((cur) => {
-      const next = new Map(cur);
-      if (next.has(t.threadId)) next.delete(t.threadId);
-      else next.set(t.threadId, t.bytes);
-      return next;
-    });
+  // Giữ Shift bấm ô chọn là chọn / bỏ chọn cả khoảng từ ô bấm gần nhất (như File Explorer)
+  const anchor = useRef<string | null>(null);
+  const toggle = (t: StorageThread, shift = false) => {
+    const keys = rangeToToggle(list.items.map((x) => x.threadId), anchor.current, t.threadId, shift);
+    const bytes = new Map(list.items.map((x) => [x.threadId, x.bytes]));
+    setSelected((cur) => applyRangeToggle(cur, keys, t.threadId, (id) => bytes.get(id)));
+    anchor.current = t.threadId;
+  };
   const allChosen = list.items.length > 0 && list.items.every((t) => selected.has(t.threadId));
   const selectAll = () => setSelected(allChosen ? new Map() : new Map(list.items.map((t) => [t.threadId, t.bytes])));
   const selectedBytes = [...selected.values()].reduce((s, n) => s + n, 0);
@@ -84,7 +96,12 @@ export function StorageThreadListSection() {
         {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
         {list.items.map((t) => (
           <div key={t.threadId} className="flex items-center gap-3 border-b border-line px-3 py-2 last:border-b-0 hover:bg-tile/60">
-            <button type="button" role="checkbox" aria-checked={selected.has(t.threadId)} aria-label={`Chọn ${threadDisplayName(t.name)}`} onClick={() => toggle(t)} className="p-1">
+            <button type="button" role="checkbox" aria-checked={selected.has(t.threadId)} aria-label={`Chọn ${threadDisplayName(t.name)}`}
+              title="Chọn - giữ Shift để chọn cả khoảng"
+              onClick={(e) => toggle(t, e.shiftKey)}
+              onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+              className="p-1"
+            >
               <Check on={selected.has(t.threadId)} />
             </button>
             <button

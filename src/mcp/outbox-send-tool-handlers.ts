@@ -1,9 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { AppEnv } from "../config/env-schema.js";
-import { enqueueBatch, enqueueSingle } from "../outbox/enqueue-outbox-request.js";
-import { markdownToZaloStyles } from "../outbox/markdown-to-zalo-styles.js";
+import { enqueueSingle } from "../outbox/enqueue-outbox-request.js";
+import { formatOutgoingText } from "../outbox/outgoing-text-format.js";
 import { cancelOutboxItem, getOutboxItem, listOutbox, type OutboxStatus } from "../storage/outbox-store.js";
 import { formatLocalTime } from "./format-messages-for-model.js";
+import { previewWithNote } from "./preview-message-tool.js";
 import { sendNowAndAwait } from "./send-now-and-await.js";
 import { toolError, toolOk, type ToolResult } from "./tool-result.js";
 
@@ -36,9 +37,12 @@ const mentionNote = (m?: MentionArg[]) => (m?.length ? ` (nhắc tên ${m.map((x
 const replyNote = (id?: number) => (id === undefined ? "" : `, trả lời tin #${id}`);
 /** Tham số chung của tin lẻ: nhắc tên (@) và trả lời một tin (số tin #N ở read_thread) */
 type SingleArgs = { thread_id: string; text: string; mentions?: MentionArg[]; reply_to?: number };
-/** Chữ Claude viết kiểu markdown (**đậm**, - danh sách, <red>...) -> chữ trơn + định dạng Zalo; chữ không dấu nào thì y như cũ */
+/**
+ * Chữ Claude viết kiểu markdown (**đậm**, - danh sách, <red>...) -> chữ trơn + định dạng Zalo; chữ không dấu nào thì y như cũ.
+ * Dòng trống sát danh sách bị bỏ vì Zalo tự chừa khoảng quanh danh sách (outgoing-text-format.ts)
+ */
 export const formattedText = (text: string) => {
-  const f = markdownToZaloStyles(text);
+  const f = formatOutgoingText(text);
   return { text: f.text, styles: f.styles };
 };
 const singleReq = (a: SingleArgs) => ({ threadId: a.thread_id, ...formattedText(a.text), mentions: toMentions(a.mentions), replyToMessageId: a.reply_to });
@@ -66,32 +70,11 @@ export function scheduleMessageTool(
   return toolOk(`Đã hẹn gửi mục #${r.ids[0]} lúc ${formatLocalTime(r.notBefore, ctx.env.ARCHIVE_TIMEZONE)} (giờ ${ctx.env.ARCHIVE_TIMEZONE}).`);
 }
 
-export function sendBatchTool(
-  ctx: SendToolContext,
-  args: { items: Array<{ thread_id: string; text: string }>; send_date?: string; send_time?: string; note?: string },
-): ToolResult {
-  const scheduled = Boolean(args.send_date || args.send_time);
-  const r = enqueueBatch(ctx, {
-    items: args.items.map((i) => ({ threadId: i.thread_id, ...formattedText(i.text) })),
-    when: scheduled ? "schedule" : "now",
-    sendDate: args.send_date,
-    sendTime: args.send_time,
-    note: args.note,
-    createdBy: "mcp",
-  });
-  if (!r.ok) return toolError(r.error);
-  const start = r.notBefore ? `bắt đầu sau ${formatLocalTime(r.notBefore, ctx.env.ARCHIVE_TIMEZONE)}` : "bắt đầu ngay";
-  return toolOk(
-    `Đã xếp lô ${r.ids.length} tin (${start}): ${r.ids.map((id) => `#${id}`).join(", ")}. ` +
-      "Daemon gửi TỪNG tin có nhịp, chỉ trong khung giờ của lô; theo dõi bằng list_outbox." +
-      (r.warnings.length ? `\nLưu ý: ${r.warnings.join("; ")}.` : ""),
-  );
-}
-
 export function draftMessageTool(ctx: SendToolContext, args: SingleArgs & { note?: string }): ToolResult {
   const r = enqueueSingle(ctx, { ...singleReq(args), when: "draft", note: args.note, createdBy: "mcp" });
   if (!r.ok) return toolError(r.error);
-  return toolOk(`Đã lưu nháp #${r.ids[0]}. Chưa gửi: người dùng xem và bấm Duyệt trên dashboard (Hàng đợi).`);
+  const saved = `Đã lưu nháp #${r.ids[0]}. Chưa gửi: người dùng xem và bấm Duyệt trên dashboard (Hàng đợi).`;
+  return toolOk([saved, "", previewWithNote(args.text)].join("\n"));
 }
 
 export function listOutboxTool(ctx: SendToolContext, args: { status?: OutboxStatus; limit?: number }): ToolResult {

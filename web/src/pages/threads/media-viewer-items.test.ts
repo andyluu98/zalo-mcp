@@ -33,7 +33,7 @@ describe("cửa sổ xem ảnh / video", () => {
 
   it("nhãn ngày trên dải ảnh và giờ ở thanh dưới, theo giờ kho", () => {
     assert.equal(stripDayLabel("2026-10-30T01:00:00.000Z", TZ, NOW), "Hôm nay");
-    assert.equal(stripDayLabel("2026-10-04T02:00:00.000Z", TZ, NOW), "04/10");
+    assert.equal(stripDayLabel("2026-10-04T01:00:00.000Z", TZ, NOW), "04/10");
     assert.equal(stripDayLabel("2025-12-31T01:00:00.000Z", TZ, NOW), "31/12/2025");
     assert.equal(viewerTimeLabel("2026-10-30T06:11:00.000Z", TZ, NOW), "13:11 Hôm nay");
     assert.equal(viewerTimeLabel("2026-10-29T01:02:00.000Z", TZ, NOW), "08:02 Hôm qua");

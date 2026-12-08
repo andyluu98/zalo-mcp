@@ -4,12 +4,15 @@ import { Hono } from "hono";
 import type { DashboardAppContext, DashboardContext } from "./dashboard-context.js";
 import { hostGuard, requireJsonBody, requireSession } from "./dashboard-security-middleware.js";
 import { accountAndSessionRoutes } from "./routes/account-and-session-routes.js";
+import { appVersionRoute } from "./routes/app-version-route.js";
 import { archiveBrowseRoutes } from "./routes/archive-browse-routes.js";
 import { messageSearchRoutes } from "./routes/message-search-routes.js";
 import { attachmentRetryRoute } from "./routes/attachment-retry-route.js";
 import { dashboardPasswordRoutes } from "./routes/dashboard-password-routes.js";
 import { mobileSyncRoutes } from "./routes/mobile-sync-routes.js";
+import { findUserRoutes } from "./routes/find-user-routes.js";
 import { mediaFileRoute } from "./routes/media-file-route.js";
+import { attachmentRevealRoute } from "./routes/attachment-reveal-route.js";
 import { threadSharedMediaRoute } from "./routes/thread-shared-media-route.js";
 import { archiveLiveEventsRoute } from "./routes/archive-live-events-route.js";
 import { messageDeleteRoutes } from "./routes/message-delete-routes.js";
@@ -20,9 +23,11 @@ import { outboxAndSettingsRoutes } from "./routes/outbox-and-settings-routes.js"
 import { outboxUploadRoute } from "./routes/outbox-upload-route.js";
 import type { Logger } from "pino";
 import type { FolderPicker } from "../shared/windows-folder-picker-dialog.js";
+import type { RevealFileInFolder } from "../shared/windows-reveal-file-in-explorer.js";
 import { zaloPcMediaRoutes } from "./routes/zalo-pc-media-routes.js";
 import { pollDetailRoute } from "./routes/poll-detail-route.js";
 import { zaloLabelRoute } from "./routes/zalo-label-route.js";
+import { createWebBuildIdReader } from "./web-build-id.js";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -48,6 +53,7 @@ function accountScopedApi(ctx: DashboardContext): Hono {
   api.route("/", messageReactionRoute(ctx));
   api.route("/", storageManagementRoutes(ctx));
   api.route("/", mediaFileRoute(ctx));
+  api.route("/", attachmentRevealRoute(ctx));
   api.route("/", threadSharedMediaRoute(ctx));
   api.route("/", archiveLiveEventsRoute(ctx));
   api.route("/", attachmentRetryRoute(ctx));
@@ -68,13 +74,14 @@ function accountScopedApi(ctx: DashboardContext): Hono {
  */
 export function createDashboardApp(
   ctx: DashboardAppContext,
-  opts: { webDistDir: string; allowedHosts: string[]; log?: Logger; pickFolder?: FolderPicker },
+  opts: { webDistDir: string; allowedHosts: string[]; log?: Logger; pickFolder?: FolderPicker; revealFile?: RevealFileInFolder },
 ): Hono {
   const app = new Hono();
   app.use("*", hostGuard(opts.allowedHosts));
   app.use("*", async (c, next) => {
     await next();
-    c.header("x-frame-options", "DENY");
+    // Mọi trang không cho nhúng vào khung; riêng file trong kho tự đặt SAMEORIGIN (xem PDF ngay trong cửa sổ xem của dashboard)
+    if (!c.res.headers.has("x-frame-options")) c.header("x-frame-options", "DENY");
     c.header("referrer-policy", "no-referrer");
   });
 
@@ -84,6 +91,14 @@ export function createDashboardApp(
   api.route("/", dashboardPasswordRoutes(ctx));
   api.route("/", accountAndSessionRoutes(ctx));
   api.route("/", mobileSyncRoutes(ctx));
+  api.route("/", findUserRoutes(ctx));
+  api.route("/", appVersionRoute(ctx));
+  // Mã bản giao diện trên đĩa: tab đang chạy bản cũ (vừa cập nhật / dựng lại web) tự nhận ra để tải lại
+  const webBuildId = createWebBuildIdReader(path.resolve(opts.webDistDir));
+  api.get("/web-build", (c) => {
+    c.header("cache-control", "no-store");
+    return c.json({ build: webBuildId() });
+  });
   const perAccount = new Map<string, Hono>();
   api.all("*", (c) => {
     const active = ctx.accounts.active();
@@ -100,6 +115,7 @@ export function createDashboardApp(
         readOnly: () => ctx.accounts.isReadOnly(id),
         log: opts.log,
         pickFolder: opts.pickFolder,
+        revealFile: opts.revealFile,
       });
       perAccount.set(active.account.id, scoped);
     }

@@ -9,6 +9,9 @@ import { useLoadMoreWhenVisible } from "../../../shared/use-load-more-when-visib
 import { ErrorNote } from "../../../shared/ui-bits";
 import { downloadUrlOf, TAB_LABELS } from "./storage-display-rules";
 import { StorageFileTile } from "./storage-file-tile";
+import { clearStorageViewCache } from "./storage-view-cache";
+import { useActiveAccountId } from "../../../layout/dashboard-shell-context";
+import { applyRangeToggle, rangeToToggle } from "../../../shared/shift-range-selection";
 import { StorageFileViewer } from "./storage-file-viewer";
 import { useSettingsView } from "../settings-view-context";
 import { useRemoveStoredFiles } from "./use-remove-stored-files";
@@ -19,8 +22,10 @@ import { useStoragePagedList } from "./use-storage-paged-list";
  * Video / File / Tin nhắn thoại, lớn nhất trước. Bấm vào ô để xem nhanh (lướt file trước / sau, chọn ngay trong cửa sổ xem), bấm vòng
  * tròn để chọn; chọn rồi Mở, Xem tin gốc, Lưu về máy, hoặc Xóa (xóa FILE, tin vẫn giữ).
  */
+const fileId = (f: StorageFile) => f.id;
+
 export function StorageFileGridSection() {
-  const { view, go, openInMain } = useSettingsView();
+  const { view, go } = useSettingsView();
   const thread = view.thread;
   const big = view.big === true;
   // Tên hội thoại truyền từ danh sách (hiện ngay, trước khi lưới tải xong)
@@ -34,30 +39,39 @@ export function StorageFileGridSection() {
     (offset: number) => api.storageFiles({ thread, tab, big: big ? "1" : undefined, sort, limit: 60, offset }),
     [thread, tab, big, sort],
   );
-  const list = useStoragePagedList<StorageFile, Awaited<ReturnType<typeof fetchPage>>>(fetchPage);
+  const accountId = useActiveAccountId();
+  const scroll = useRef<HTMLDivElement>(null);
+  const list = useStoragePagedList<StorageFile, Awaited<ReturnType<typeof fetchPage>>>(fetchPage, {
+    cacheKey: `${accountId}|files|${thread ?? ""}|${big ? "big" : ""}|${tab}|${sort}`,
+    idOf: fileId,
+    scrollRef: scroll,
+  });
   const removal = useRemoveStoredFiles(() => {
     setSelected(new Map());
+    clearStorageViewCache();
     list.reload();
   });
-  const scroll = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   useLoadMoreWhenVisible({ sentinel, root: scroll, enabled: list.hasMore && !list.error, busy: list.loading, onLoadMore: list.loadMore });
 
   const title = big ? "Ảnh, video, file lớn hơn 5 MB" : threadDisplayName(passedName ?? list.items[0]?.threadName ?? null);
-  const toggle = (f: StorageFile) =>
-    setSelected((cur) => {
-      const next = new Map(cur);
-      if (next.has(f.id)) next.delete(f.id);
-      else next.set(f.id, f);
-      return next;
-    });
+  // Mục bấm chọn gần nhất: giữ Shift bấm mục khác là chọn / bỏ chọn cả khoảng ở giữa (như File Explorer)
+  const anchor = useRef<number | null>(null);
+  const toggle = (f: StorageFile, shift = false) => {
+    const keys = rangeToToggle(list.items.map((x) => x.id), anchor.current, f.id, shift);
+    const byId = new Map(list.items.map((x) => [x.id, x]));
+    setSelected((cur) => applyRangeToggle(cur, keys, f.id, (id) => byId.get(id)));
+    anchor.current = f.id;
+  };
   const one = selected.size === 1 ? [...selected.values()][0]! : null;
   const selectedBytes = [...selected.values()].reduce((s, f) => s + f.sizeBytes, 0);
   const open = (f: StorageFile) => {
     const i = list.items.findIndex((x) => x.id === f.id);
     if (i >= 0) setViewing(i);
   };
-  const openOriginal = (f: StorageFile) => openInMain(`/threads/${encodeURIComponent(f.threadId)}?msg=${f.messageId}`);
+  // Xem tin gốc ở TAB MỚI: tab này giữ nguyên lưới file (đang chọn, đang cuộn tới đâu) để quay lại xem tiếp
+  const openOriginal = (f: StorageFile) =>
+    window.open(`/threads/${encodeURIComponent(f.threadId)}?msg=${f.messageId}`, "_blank", "noopener,noreferrer");
 
   return (
     <div className="mx-auto flex h-full max-w-4xl flex-col">
@@ -99,7 +113,14 @@ export function StorageFileGridSection() {
         {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-5">
           {list.items.map((f) => (
-            <StorageFileTile key={f.id} file={f} selected={selected.has(f.id)} onToggle={() => toggle(f)} onOpen={() => open(f)} />
+            <StorageFileTile
+              key={f.id}
+              file={f}
+              selected={selected.has(f.id)}
+              onToggle={(shift) => toggle(f, shift)}
+              // Giữ Shift bấm vào ô cũng là chọn cả khoảng, không mở xem
+              onOpen={(shift) => (shift ? toggle(f, true) : open(f))}
+            />
           ))}
         </div>
         <div ref={sentinel} aria-hidden="true" className="h-px" />

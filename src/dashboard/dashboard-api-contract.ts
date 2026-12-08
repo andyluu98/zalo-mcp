@@ -382,8 +382,6 @@ export type SendSettings = {
   /** Lô chỉ gửi trong khung giờ [start, end) */
   batchWindowStartHour: number;
   batchWindowEndHour: number;
-  /** Tối đa số tin của lô mỗi ngày (tin lẻ không tính) */
-  batchDailyCap: number;
   /** Một lô tối đa bao nhiêu người */
   batchMaxItems: number;
   /** Tin hẹn giờ / đã duyệt trễ quá bấy nhiêu giờ thì bỏ */
@@ -416,5 +414,17 @@ export type ZaloPcMediaImportStatus = {
   /** Các thư mục Zalo Received Files kho sẽ dò (đã chọn trước, rồi chỗ tự tìm), chỉ những thư mục có trên máy */
   receivedFilesDirs: string[];
 };
+// GET /api/version -> UpdateInfo (bản đang chạy + có bản mới trên GitHub Release không)
+// POST /api/version/check {} -> UpdateInfo (nút "Kiểm tra cập nhật": hỏi ngay, tối đa 1 lần thật mỗi phút)
+export type { UpdateInfo } from "../shared/github-release-update-check.js";
+
+// GET /api/web-build -> WebBuildInfo (tên file JS chính của giao diện đang có trên đĩa; tab chạy file khác là bản cũ)
+export type WebBuildInfo = { build: string | null };
+// GET /api/about -> AppAbout (mục Giới thiệu)
+export type AppAbout = { version: string; authorName: string | null; authorUrl: string | null; repoUrl: string | null };
 // POST /api/zalo-pc-media/received-files-dir       { dir: string | null } -> ZaloPcMediaImportStatus | 400 { error }
 // POST /api/zalo-pc-media/received-files-dir/pick  {} (mở hộp thoại Windows, chờ chọn / Hủy) -> ZaloPcMediaImportStatus | 409 | 500
+
+// POST /api/phone-search { phone } - gõ số điện thoại vào ô Tìm kiếm (kho đã tra thì trả ngay, chưa thì hỏi Zalo một lần)
+// POST /api/messages/:id/contact-card/open -> { threadId } - nút Nhắn tin trên danh thiếp
+export type { FoundPhoneUser, PhoneSearchResult } from "../phone-lookup/interactive-phone-search.js";

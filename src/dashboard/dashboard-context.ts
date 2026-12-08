@@ -2,9 +2,12 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Logger } from "pino";
 import type { AccountPaths } from "../config/account-paths.js";
 import type { AppEnv } from "../config/env-schema.js";
+import type { UpdateChecker } from "../shared/github-release-update-check.js";
 import type { FolderPicker } from "../shared/windows-folder-picker-dialog.js";
+import type { RevealFileInFolder } from "../shared/windows-reveal-file-in-explorer.js";
+import type { PhoneLookupFn } from "../phone-lookup/phone-lookup-loop.js";
 import type { DashboardAuth } from "./dashboard-auth.js";
-import type { AccountSummary, MobileSyncStatus, SessionStatus } from "./dashboard-api-contract.js";
+import type { AccountSummary, AppAbout, MobileSyncStatus, SessionStatus } from "./dashboard-api-contract.js";
 
 /** Phần quản lý nick + phiên Zalo mà dashboard cần - interface để test thay bằng bản giả */
 export type AccountControl = {
@@ -24,6 +27,8 @@ export type AccountControl = {
   setReadOnly: (id: string, readOnly: boolean) => void;
   /** Đồng bộ lịch sử từ điện thoại của nick đang chạy; null khi nick chưa chạy */
   mobileSync: () => MobileSyncControl | null;
+  /** Tra số điện thoại trên Zalo bằng phiên của nick đang chạy (ô Tìm kiếm); null khi nick chưa chạy */
+  phoneLookup: () => PhoneLookupFn | null;
 };
 
 export type MobileSyncControl = {
@@ -38,6 +43,10 @@ export type DashboardAppContext = {
   auth: DashboardAuth;
   accounts: AccountControl;
   version: string;
+  /** Kiểm tra bản mới trên GitHub Release; bỏ trống = không kiểm tra */
+  updates?: UpdateChecker;
+  /** Mục Giới thiệu (đọc từ package.json) */
+  about?: AppAbout;
 };
 
 /**
@@ -54,4 +63,6 @@ export type DashboardContext = {
   log?: Logger;
   /** Hộp thoại chọn thư mục trên máy chạy daemon; test thay bằng bản giả. Bỏ trống = hộp thoại Windows thật */
   pickFolder?: FolderPicker;
+  /** Mở Explorer chọn sẵn một file trên máy chạy daemon; test thay bằng bản giả. Bỏ trống = Explorer thật */
+  revealFile?: RevealFileInFolder;
 };

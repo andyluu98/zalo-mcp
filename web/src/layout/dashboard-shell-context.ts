@@ -3,7 +3,7 @@ import type { MeResponse, SessionStatus, SettingsResponse } from "../archive-api
 
 export type KillSwitchState = SettingsResponse["killSwitch"];
 /** Mục của cửa sổ Cài đặt (menu trái), như Zalo PC */
-export type SettingsSection = "account" | "send" | "kill-switch" | "sync" | "data" | "appearance";
+export type SettingsSection = "account" | "send" | "kill-switch" | "sync" | "data" | "appearance" | "about";
 
 /**
  * Trạng thái dùng chung sau đăng nhập: múi giờ kho, phiên Zalo, khóa khẩn cấp.
@@ -28,6 +28,11 @@ export function useDashboardShell(): DashboardShellValue {
   const value = useContext(DashboardShellContext);
   if (!value) throw new Error("useDashboardShell phải dùng bên trong DashboardShell");
   return value;
+}
+
+/** Mã nick đang dùng ("" khi chưa có nick) - khóa cho mọi thứ trình duyệt nhớ riêng theo nick */
+export function useActiveAccountId(): string {
+  return useDashboardShell().session?.account?.id ?? "";
 }
 
 /** Múi giờ của kho - mọi chỗ hiển thị giờ đều đi qua đây */

@@ -1,9 +1,11 @@
 {
   "name": "zalo-archive-mcp",
-  "version": "0.3.0",
+  "version": "0.10.0",
   "private": true,
   "description": "Kho lưu trữ toàn bộ tin nhắn + file của một tài khoản Zalo cá nhân, có dashboard web; Claude đọc và gửi tin qua MCP, mọi tin đi qua hàng đợi và cổng gửi ở daemon.",
   "license": "MIT",
+  "author": "Vũ Văn Hải (https://github.com/vuhai2002)",
+  "repository": "github:andyluu98/zalo-mcp",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -16,12 +18,14 @@
     "replay-journal": "tsx --disable-warning=ExperimentalWarning src/bin/replay-raw-journal.ts",
     "reset-password": "tsx --disable-warning=ExperimentalWarning src/bin/reset-dashboard-password.ts",
     "stop": "tsx --disable-warning=ExperimentalWarning src/bin/stop-archive-daemon.ts",
+    "restart-daemon": "tsx --disable-warning=ExperimentalWarning src/bin/restart-archive-daemon.ts",
     "autostart": "tsx --disable-warning=ExperimentalWarning src/bin/windows-autostart.ts",
     "test": "node --disable-warning=ExperimentalWarning --import tsx --test --test-timeout=60000 \"src/**/*.test.ts\" \"web/src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "dev:web": "vite web",
     "build:web": "vite build web",
-    "seed-demo": "tsx --disable-warning=ExperimentalWarning src/bin/seed-demo-archive.ts"
+    "seed-demo": "tsx --disable-warning=ExperimentalWarning src/bin/seed-demo-archive.ts",
+    "release": "tsx --disable-warning=ExperimentalWarning src/bin/publish-github-release.ts"
   },
   "packageManager": "pnpm@11.28.7+sha512.2161a30a2dc64b0c0f09786496fbce5f061be96b8ff11f0bc98e6bc675e0074ceb225b9197a278f2f171e6c9fb971bd1df8932e5bc31053baccdd52b15a1ae26",
   "dependencies": {
